@@ -58,7 +58,9 @@ input{width:100%;font:inherit;background:#222940;color:#fff;border:1px solid #40
 <script>
 const ZALO = "";          // điền số Zalo của shop, ví dụ "0901234567"
 const SHIP = 20900;
-let SP = [];   // đọc từ san-pham.xlsx
+const SHEET = "";         // dán link CSV của Google Sheet vào đây
+const THU_MUC = "hinh_anh_san_pham/";
+let SP = [];   // đọc từ Google Sheets
 const $ = id => document.getElementById(id);
 const vnd = n => n.toLocaleString("vi-VN") + "đ";
 let cart = {};
@@ -112,15 +114,20 @@ $("form").onsubmit = async e => {
   try { await navigator.clipboard.writeText(text); $("msg").textContent = "Đã sao chép đơn. Hãy dán vào Zalo để gửi."; }
   catch { $("msg").textContent = "Hãy tự sao chép nội dung bên dưới."; $("out").hidden = false; $("out").value = text; }
 };
+const duongDan = a => {
+  a = String(a || "").trim();
+  return !a || a.startsWith("https://") ? a : THU_MUC + encodeURIComponent(a.split("/").pop());
+};
 async function load(){
   try {
-    const r = await fetch("san-pham.xlsx", {cache:"no-store"});
+    const r = await fetch(SHEET, {cache:"no-store"});
     if (!r.ok) throw 0;
-    const wb = XLSX.read(await r.arrayBuffer());
-    SP = XLSX.utils.sheet_to_json(wb.Sheets.SanPham)
-      .map(x => [x["Tên sản phẩm"], Number(x["Giá gốc"]) || 0, Number(x["Giá bán"]), x["Ảnh"] || ""])
+    const wb = XLSX.read(await r.text(), {type:"string", raw:true});
+    const so = v => Number(String(v ?? "").replace(/\D/g, ""));   // nhận cả 26.000đ
+    SP = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]])
+      .map(x => [x["Tên sản phẩm"], so(x["Giá gốc"]), so(x["Giá bán"]), duongDan(x["Ảnh"])])
       .filter(x => x[0] && x[2] > 0);
-  } catch { $("grid").textContent = "Không đọc được file san-pham.xlsx."; return; }
+  } catch { $("grid").textContent = "Không đọc được Google Sheet. Hãy kiểm tra link SHEET."; return; }
   const byName = cart; cart = {};
   SP.forEach((p,i) => { if (byName[p[0]]) cart[i] = byName[p[0]]; });
   draw(); render();
