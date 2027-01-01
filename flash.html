@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nạp firmware ESP32 / ESP32-S3</title>
+<style>
+body{margin:0;background:#0b0c10;color:#e8eaf0;font-family:system-ui,sans-serif;padding:16px}
+main{max-width:900px;margin:auto;background:#14151a;border:1px solid #2c2e36;border-radius:16px;padding:20px}
+a{color:#7ab0ff}
+h2{font-size:18px}
+button,input,select{font:inherit;color:#fff;background:#222329;border:1px solid #3a3c46;border-radius:8px;padding:9px 12px}
+button{cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+#go{background:#2f5fd0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+.off{width:110px}
+.file{flex:1;min-width:200px}
+.tip{border:1px solid #2c2e36;border-radius:10px;padding:0 14px;font-size:14px}
+progress{width:100%}
+pre{background:#000;border-radius:8px;padding:10px;height:180px;overflow:auto;font-size:12px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<main>
+<p><a href="index.html">Về trang sản phẩm</a></p>
+<h2>Nạp firmware từ file .bin</h2>
+<p>Nạp một file gộp hoặc nhiều file riêng theo từng offset.</p>
+<div id="files"></div>
+<button id="add">+ Thêm mục</button>
+<div class="tip">
+<p><b>Offset thường dùng</b></p>
+<ul>
+<li>File gộp (merged): 0x0</li>
+<li>ESP32: Bootloader 0x1000, Partition 0x8000, App 0x10000</li>
+<li>ESP32-S3: Bootloader 0x0, Partition 0x8000, App 0x10000</li>
+</ul>
+</div>
+<h2>Kết nối thiết bị và ghi firmware</h2>
+<p>Dùng Chrome hoặc Edge trên máy tính, cáp USB có truyền dữ liệu.</p>
+<div class="row">
+<label>Baud <select id="baud"><option>115200</option><option>460800</option><option>921600</option></select></label>
+<button id="connect">Kết nối thiết bị</button>
+<button id="go" disabled>Bắt đầu nạp</button>
+<button id="close" disabled>Đóng cổng</button>
+</div>
+<p id="status" role="status">Chưa kết nối</p>
+<progress id="bar" max="100" value="0"></progress>
+<pre id="log"></pre>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const log = t => { $("log").textContent += t + "\n"; $("log").scrollTop = 1e9; };
+const status = t => $("status").textContent = t;
+let transport, loader, busy = false;
+
+function addRow(offset) {
+  const d = document.createElement("div");
+  d.className = "row";
+  d.innerHTML = `<input class="off" aria-label="Offset" value="${offset}"><input class="file" type="file" accept=".bin"><button>Xóa</button>`;
+  d.querySelector("button").onclick = () => { if ($("files").children.length > 1 && !busy) d.remove(); };
+  $("files").append(d);
+}
+addRow("0x0");
+$("add").onclick = () => addRow("0x10000");
+
+function state(connected) {
+  $("connect").disabled = $("baud").disabled = connected || busy;
+  $("go").disabled = $("close").disabled = !connected || busy;
+}
+async function disconnect() {
+  try { await transport?.disconnect(); } catch {}
+  transport = loader = null;
+  state(false);
+}
+
+$("connect").onclick = async () => {
+  if (!navigator.serial) return status("Trình duyệt không hỗ trợ. Hãy dùng Chrome hoặc Edge trên máy tính.");
+  try {
+    const port = await navigator.serial.requestPort();
+    $("connect").disabled = true;
+    status("Đang kết nối...");
+    const { ESPLoader, Transport } = await import("https://cdn.jsdelivr.net/npm/esptool-js@0.4.5/bundle.js");
+    transport = new Transport(port, true);
+    loader = new ESPLoader({ transport, baudrate: +$("baud").value,
+      terminal: { clean() {}, writeLine: log, write: log } });
+    const chip = await loader.main();
+    status("Đã kết nối: " + chip);
+    state(true);
+  } catch (e) {
+    await disconnect();
+    status("Không kết nối được: " + e.message + ". Thử giữ nút BOOT rồi kết nối lại.");
+  }
+};
+$("close").onclick = async () => { await disconnect(); status("Đã đóng cổng"); };
+
+$("go").onclick = async () => {
+  try {
+    const fileArray = [];
+    for (const row of $("files").children) {
+      const [off, input] = row.querySelectorAll("input");
+      const file = input.files[0], address = Number(off.value.trim());
+      if (!file) throw new Error("Có mục chưa chọn file .bin");
+      if (!off.value.trim() || !Number.isInteger(address) || address < 0 || address % 4096) throw new Error("Offset không hợp lệ: " + off.value);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let data = "";
+      for (let i = 0; i < bytes.length; i += 32768) data += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      fileArray.push({ data, address });
+    }
+    busy = true; state(true); status("Đang nạp, đừng rút cáp...");
+    await loader.writeFlash({ fileArray, flashSize: "keep", flashMode: "keep", flashFreq: "keep",
+      eraseAll: false, compress: true,
+      reportProgress: (i, done, total) => $("bar").value = (i + done / total) / fileArray.length * 100 });
+    await transport.setRTS(true);
+    await new Promise(r => setTimeout(r, 100));
+    await transport.setRTS(false);
+    status("Nạp xong. Nếu mạch chưa chạy, hãy bấm nút RESET.");
+  } catch (e) {
+    status("Lỗi: " + e.message);
+  }
+  busy = false; state(!!loader);
+};
+</script>
+</body>
+</html>
