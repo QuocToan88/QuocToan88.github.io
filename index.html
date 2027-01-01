@@ -1,20 +1,125 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tên sản phẩm</title>
-  <style>
-    body { font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; text-align: center; }
-    img { max-width: 100%; border-radius: 12px; }
-    a { display: inline-block; padding: 12px 24px; background: #0a7; color: #fff; border-radius: 8px; text-decoration: none; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cửa hàng linh kiện</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1224;color:#e8ecf7;font-family:system-ui,sans-serif;padding:16px 16px 90px}
+h1{max-width:930px;margin:0 auto 16px;font-size:22px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;max-width:930px;margin:auto}
+.card{background:#1e2439;border:1px solid #39415c;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.img{aspect-ratio:1;background:#fff;display:grid;place-items:center;color:#889}
+.img img{width:100%;height:100%;object-fit:cover}
+.off{position:absolute;top:8px;left:8px;background:#fbc62f;color:#b00;font-size:11px;font-weight:700;padding:3px 6px;border-radius:5px}
+.info{padding:11px;flex:1;display:flex;flex-direction:column;gap:12px;font-size:14px;font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:end;margin-top:auto;gap:8px}
+s{display:block;font-size:11px;color:#8d95ad}
+.price{color:#fb7185;font-size:16px}
+button{font:inherit;color:#fff;background:#2b3250;border:1px solid #444d6c;border-radius:8px;padding:6px 12px;cursor:pointer}
+.main{background:#2f6fed;border:0}
+#bar{position:fixed;left:16px;right:16px;bottom:16px;max-width:500px;margin:auto;display:block;padding:14px}
+dialog{background:#151a2d;color:inherit;border:1px solid #39415c;border-radius:16px;width:min(500px,94vw);max-height:92vh;padding:16px}
+dialog::backdrop{background:#000a}
+.line{display:flex;justify-content:space-between;gap:10px;margin:8px 0}
+.box{background:#252c45;border-radius:10px;padding:8px 12px;margin:14px 0}
+input{width:100%;font:inherit;background:#222940;color:#fff;border:1px solid #404966;border-radius:9px;padding:11px;margin-bottom:8px}
+.note{background:#33291f;border:1px solid #80602a;border-radius:9px;padding:10px;font-size:13px}
+.wide{width:100%;padding:11px;margin-top:8px}
+</style>
 </head>
 <body>
-  <h1>Tên sản phẩm</h1>
-  <img src="san-pham.jpg" alt="Ảnh sản phẩm">
-  <p>Mô tả ngắn: sản phẩm làm gì, dành cho ai.</p>
-  <h2>199.000đ</h2>
-  <a href="https://zalo.me/SỐ_ĐIỆN_THOẠI">Đặt mua qua Zalo</a>
+<h1>Linh kiện điện tử</h1>
+<div id="grid"></div>
+<button id="bar" class="main"></button>
+
+<dialog id="cartBox">
+  <div class="line"><b>Giỏ hàng & Thông tin nhận hàng</b><button id="close" aria-label="Đóng">✕</button></div>
+  <div class="line"><span>Sản phẩm đã chọn</span><button id="clear">Xóa tất cả</button></div>
+  <div id="items"></div>
+  <div class="box" id="total"></div>
+  <form id="form">
+    <p><b>Địa chỉ giao hàng</b></p>
+    <input name="ten" placeholder="Họ và tên người nhận *" required>
+    <input name="sdt" placeholder="Số điện thoại Zalo (10 số) *" pattern="0[0-9]{9}" inputmode="numeric" required>
+    <input name="tinh" placeholder="Tỉnh / Thành phố, Phường / Xã *" required>
+    <input name="nha" placeholder="Số nhà, tên đường, thôn / xóm *" required>
+    <input name="ghichu" placeholder="Ghi chú đơn hàng (tùy chọn)">
+    <div class="note"><b>Lưu ý xác nhận đơn qua Zalo</b><br>Bấm đặt hàng, nội dung đơn được sao chép sẵn. Hãy <b>Dán (Paste)</b> vào Zalo Shop và bấm gửi.</div>
+    <button class="main wide" value="zalo">Đặt hàng & mở Zalo xác nhận</button>
+    <button class="wide" value="copy">Sao chép nội dung đơn</button>
+    <p id="msg" role="status"></p>
+    <textarea id="out" hidden rows="8" style="width:100%"></textarea>
+  </form>
+</dialog>
+
+<script>
+const ZALO = "";          // điền số Zalo của shop, ví dụ "0901234567"
+const SHIP = 20900;
+// [tên, giá gốc, giá bán, tên file ảnh]
+const SP = [
+ ["Loa vàng 28x28x10",30000,26000,"loa.jpg"],
+ ["Màn hình TFT 2.0 inch đen",130000,110000,"tft20.jpg"],
+ ["Màn OLED 0.96 inch",55100,51400,"oled096.jpg"],
+ ["Động cơ DC giảm tốc N20 trục thẳng",68000,49000,"n20.jpg"],
+ ["Mạch nhận thẻ nhớ SD card",25000,17000,"sd.jpg"],
+ ["Màn hình TFT 2.4 inch ST7789V",143000,106470,"tft24.jpg"],
+ ["Màn TFT 1.54 inch",93555,78000,"tft154.jpg"],
+ ["Hàn mạch",100000,54000,"hanmach.jpg"]
+];
+const $ = id => document.getElementById(id);
+const vnd = n => n.toLocaleString("vi-VN") + "đ";
+let cart = {};
+try { cart = JSON.parse(localStorage.getItem("gio")) || {}; } catch {}
+
+$("grid").innerHTML = SP.map(([ten,goc,ban,anh],i) => `
+ <div class="card"><span class="off">-${Math.round((1-ban/goc)*100)}%</span>
+ <div class="img"><img src="${anh}" alt="${ten}" onerror="this.replaceWith('Chưa có ảnh')"></div>
+ <div class="info">${ten}<div class="row"><div><s>${vnd(goc)}</s><span class="price">${vnd(ban)}</span></div>
+ <button class="main" data-add="${i}" aria-label="Thêm ${ten}">+</button></div></div></div>`).join("");
+
+const picked = () => Object.entries(cart).filter(([i,q]) => SP[i] && q > 0);
+const sum = () => picked().reduce((t,[i,q]) => t + SP[i][2]*q, 0);
+
+function render(){
+  const list = picked(), tam = sum(), ship = list.length ? SHIP : 0;
+  const count = list.reduce((t,[,q]) => t+q, 0);
+  $("items").innerHTML = list.map(([i,q]) => `
+   <div class="line"><span>${SP[i][0]}</span><b>${vnd(SP[i][2]*q)}</b></div>
+   <div class="line"><span><button data-q="${i}" data-d="-1">−</button> ${q} <button data-q="${i}" data-d="1">+</button></span>
+   <button data-del="${i}">Xóa</button></div>`).join("") || "<p>Giỏ hàng trống. Hãy bấm + để chọn sản phẩm.</p>";
+  $("total").innerHTML = `<div class="line"><span>Tạm tính (${count} món)</span><span>${vnd(tam)}</span></div>
+   <div class="line"><span>Phí vận chuyển</span><span>${vnd(ship)}</span></div>
+   <div class="line"><b>Tổng thanh toán</b><b class="price">${vnd(tam+ship)}</b></div>`;
+  $("bar").textContent = `Giỏ hàng (${count}) · ${vnd(tam+ship)}`;
+  try { localStorage.setItem("gio", JSON.stringify(cart)); } catch {}
+}
+
+document.addEventListener("click", e => {
+  const d = e.target.dataset;
+  if (d.add) cart[d.add] = (cart[d.add]||0) + 1;
+  else if (d.q) cart[d.q] = Math.max(1, cart[d.q] + +d.d);
+  else if (d.del) delete cart[d.del];
+  else return;
+  render();
+});
+$("bar").onclick = () => $("cartBox").showModal();
+$("close").onclick = () => $("cartBox").close();
+$("clear").onclick = () => { cart = {}; render(); };
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  if (!picked().length) return $("msg").textContent = "Bạn chưa chọn sản phẩm.";
+  const f = Object.fromEntries(new FormData(e.target));
+  const text = "ĐƠN HÀNG\n" + picked().map(([i,q]) => `- ${SP[i][0]} x${q}: ${vnd(SP[i][2]*q)}`).join("\n")
+   + `\nTổng (gồm ship ${vnd(SHIP)}): ${vnd(sum()+SHIP)}\nNgười nhận: ${f.ten} - ${f.sdt}\nĐịa chỉ: ${f.nha}, ${f.tinh}\nGhi chú: ${f.ghichu}`;
+  const zalo = e.submitter?.value === "zalo" && ZALO;
+  if (zalo) window.open("https://zalo.me/" + ZALO);
+  try { await navigator.clipboard.writeText(text); $("msg").textContent = "Đã sao chép đơn. Hãy dán vào Zalo để gửi."; }
+  catch { $("msg").textContent = "Hãy tự sao chép nội dung bên dưới."; $("out").hidden = false; $("out").value = text; }
+};
+render();
+</script>
 </body>
 </html>
