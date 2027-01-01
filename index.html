@@ -54,30 +54,23 @@ input{width:100%;font:inherit;background:#222940;color:#fff;border:1px solid #40
   </form>
 </dialog>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const ZALO = "";          // điền số Zalo của shop, ví dụ "0901234567"
 const SHIP = 20900;
-// [tên, giá gốc, giá bán, tên file ảnh]
-const SP = [
- ["Loa vàng 28x28x10",30000,26000,"loa.jpg"],
- ["Màn hình TFT 2.0 inch đen",130000,110000,"tft20.jpg"],
- ["Màn OLED 0.96 inch",55100,51400,"oled096.jpg"],
- ["Động cơ DC giảm tốc N20 trục thẳng",68000,49000,"n20.jpg"],
- ["Mạch nhận thẻ nhớ SD card",25000,17000,"sd.jpg"],
- ["Màn hình TFT 2.4 inch ST7789V",143000,106470,"tft24.jpg"],
- ["Màn TFT 1.54 inch",93555,78000,"tft154.jpg"],
- ["Hàn mạch",100000,54000,"hanmach.jpg"]
-];
+let SP = [];   // đọc từ san-pham.xlsx
 const $ = id => document.getElementById(id);
 const vnd = n => n.toLocaleString("vi-VN") + "đ";
 let cart = {};
 try { cart = JSON.parse(localStorage.getItem("gio")) || {}; } catch {}
 
+function draw(){
 $("grid").innerHTML = SP.map(([ten,goc,ban,anh],i) => `
- <div class="card"><span class="off">-${Math.round((1-ban/goc)*100)}%</span>
+ <div class="card">${goc>ban ? `<span class="off">-${Math.round((1-ban/goc)*100)}%</span>` : ""}
  <div class="img"><img src="${anh}" alt="${ten}" onerror="this.replaceWith('Chưa có ảnh')"></div>
- <div class="info">${ten}<div class="row"><div><s>${vnd(goc)}</s><span class="price">${vnd(ban)}</span></div>
+ <div class="info">${ten}<div class="row"><div><s>${goc>ban ? vnd(goc) : ""}</s><span class="price">${vnd(ban)}</span></div>
  <button class="main" data-add="${i}" aria-label="Thêm ${ten}">+</button></div></div></div>`).join("");
+}
 
 const picked = () => Object.entries(cart).filter(([i,q]) => SP[i] && q > 0);
 const sum = () => picked().reduce((t,[i,q]) => t + SP[i][2]*q, 0);
@@ -93,7 +86,7 @@ function render(){
    <div class="line"><span>Phí vận chuyển</span><span>${vnd(ship)}</span></div>
    <div class="line"><b>Tổng thanh toán</b><b class="price">${vnd(tam+ship)}</b></div>`;
   $("bar").textContent = `Giỏ hàng (${count}) · ${vnd(tam+ship)}`;
-  try { localStorage.setItem("gio", JSON.stringify(cart)); } catch {}
+  try { localStorage.setItem("gio", JSON.stringify(Object.fromEntries(picked().map(([i,q]) => [SP[i][0], q])))); } catch {}
 }
 
 document.addEventListener("click", e => {
@@ -119,7 +112,20 @@ $("form").onsubmit = async e => {
   try { await navigator.clipboard.writeText(text); $("msg").textContent = "Đã sao chép đơn. Hãy dán vào Zalo để gửi."; }
   catch { $("msg").textContent = "Hãy tự sao chép nội dung bên dưới."; $("out").hidden = false; $("out").value = text; }
 };
-render();
+async function load(){
+  try {
+    const r = await fetch("san-pham.xlsx", {cache:"no-store"});
+    if (!r.ok) throw 0;
+    const wb = XLSX.read(await r.arrayBuffer());
+    SP = XLSX.utils.sheet_to_json(wb.Sheets.SanPham)
+      .map(x => [x["Tên sản phẩm"], Number(x["Giá gốc"]) || 0, Number(x["Giá bán"]), x["Ảnh"] || ""])
+      .filter(x => x[0] && x[2] > 0);
+  } catch { $("grid").textContent = "Không đọc được file san-pham.xlsx."; return; }
+  const byName = cart; cart = {};
+  SP.forEach((p,i) => { if (byName[p[0]]) cart[i] = byName[p[0]]; });
+  draw(); render();
+}
+load();
 </script>
 </body>
 </html>
