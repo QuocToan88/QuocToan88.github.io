@@ -28,7 +28,10 @@ input,select{width:100%;font:inherit;background:#222940;color:#fff;border:1px so
 select{cursor:pointer;color-scheme:dark;min-width:0}
 select:invalid{color:#aab3cc}
 select option{color:#fff;background:#222940}
-select:disabled{opacity:.6;cursor:not-allowed}
+select:disabled,#wardSearch:disabled{opacity:.6;cursor:not-allowed}
+#wardSearch{color-scheme:dark}
+#wardSearchStatus{font-size:13px;color:#aab3cc;margin:-2px 2px 8px}
+#wardSearchStatus[hidden]{display:none}
 .note{background:#33291f;border:1px solid #80602a;border-radius:9px;padding:10px;font-size:13px}
 .wide{width:100%;padding:11px;margin-top:8px}
 .tabs{display:flex;gap:8px;overflow-x:auto;width:100%;max-width:930px;margin:0 auto 16px;border-bottom:1px solid #39415c}
@@ -64,6 +67,8 @@ footer a:hover,footer a:focus-visible{text-decoration:underline}
     <select name="tinh" id="province" aria-label="Tỉnh / Thành phố" required>
       <option value="">Chọn Tỉnh / Thành phố *</option>
     </select>
+    <input type="search" id="wardSearch" placeholder="Tìm nhanh xã/phường (VD: ba dinh)" aria-label="Tìm nhanh xã, phường, đặc khu" aria-controls="ward" aria-describedby="wardSearchStatus" autocomplete="off" enterkeyhint="search" disabled>
+    <div id="wardSearchStatus" role="status" hidden></div>
     <select name="xa" id="ward" aria-label="Xã / Phường / Đặc khu" required disabled>
       <option value="">Chọn Tỉnh / Thành phố trước</option>
     </select>
@@ -143,18 +148,51 @@ const compareArea = (a,b) => collator.compare(shortName(a),shortName(b)) || coll
 const areaMap = new Map(ADMINISTRATIVE_AREAS);
 const provinceSelect = $("province");
 const wardSelect = $("ward");
+const wardSearch = $("wardSearch");
+const wardSearchStatus = $("wardSearchStatus");
 
-function setWardOptions(){
+// Chuẩn hóa để tìm được cả tên có dấu và không dấu, kể cả chữ đ/Đ.
+const normalizeSearch = value => value.toLowerCase().normalize("NFD")
+  .replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d")
+  .replace(/[^a-z0-9]+/g," ").trim();
+
+function setWardOptions(reset = false){
   const wards = areaMap.get(provinceSelect.value);
-  wardSelect.replaceChildren(new Option(wards ? "Chọn Xã / Phường / Đặc khu *" : "Chọn Tỉnh / Thành phố trước", ""));
+  if (reset || !wards) wardSearch.value = "";
+  wardSearch.disabled = !wards;
+  const previous = reset ? "" : wardSelect.value;
+  const query = normalizeSearch(wardSearch.value);
+  const words = query ? query.split(" ") : [];
+  const matches = (wards || []).filter(name => {
+    const normalized = normalizeSearch(name);
+    return words.every(word => normalized.includes(word));
+  }).sort(compareArea);
+
+  const placeholder = !wards ? "Chọn Tỉnh / Thành phố trước"
+    : !matches.length ? "Không tìm thấy xã/phường phù hợp"
+    : "Chọn Xã / Phường / Đặc khu *";
+  wardSelect.replaceChildren(new Option(placeholder, ""));
   wardSelect.disabled = !wards;
-  if (wards) [...wards].sort(compareArea).forEach(name => wardSelect.add(new Option(name,name)));
-  wardSelect.value = "";
+  matches.forEach(name => wardSelect.add(new Option(name,name)));
+  wardSelect.value = matches.includes(previous) ? previous : "";
+
+  wardSearchStatus.hidden = !query;
+  wardSearchStatus.textContent = query
+    ? (matches.length ? `Tìm thấy ${matches.length} kết quả. Bấm danh sách bên dưới để chọn.`
+        : "Không tìm thấy. Hãy thử tên khác hoặc xóa từ khóa.")
+    : "";
 }
 
 [...areaMap.keys()].sort(compareArea).forEach(name => provinceSelect.add(new Option(name,name)));
-provinceSelect.addEventListener("change", setWardOptions);
-setWardOptions();
+provinceSelect.addEventListener("change", () => setWardOptions(true));
+wardSearch.addEventListener("input", () => setWardOptions());
+wardSearch.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.isComposing) {
+    e.preventDefault(); // Không gửi đơn hàng khi nhấn Enter để tìm xã/phường.
+    if (wardSelect.options.length > 1) wardSelect.focus();
+  }
+});
+setWardOptions(true);
 let cart = {};
 try { cart = JSON.parse(localStorage.getItem("gio")) || {}; } catch {}
 
