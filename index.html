@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cửa hàng linh kiện</title>
+<title>Cửa hàng Serena PCB</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0d1224;color:#e8ecf7;font-family:system-ui,sans-serif;padding:16px 16px 90px}
@@ -27,12 +27,22 @@ dialog::backdrop{background:#000a}
 input{width:100%;font:inherit;background:#222940;color:#fff;border:1px solid #404966;border-radius:9px;padding:11px;margin-bottom:8px}
 .note{background:#33291f;border:1px solid #80602a;border-radius:9px;padding:10px;font-size:13px}
 .wide{width:100%;padding:11px;margin-top:8px}
+.tabs{display:flex;gap:8px;overflow-x:auto;max-width:930px;margin:0 auto 16px;border-bottom:1px solid #39415c}
+.tabs a{padding:10px 16px;color:#aab3cc;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}
+.tabs a[aria-current]{color:#fff;border-color:#2f6fed;font-weight:700}
+footer{text-align:center;color:#8d95ad;font-size:13px;margin-top:24px}
+.img img{cursor:zoom-in}
+#zoom{width:auto;max-width:96vw;padding:8px;text-align:center}
+#zoom img{display:block;width:min(90vw,80vh);max-height:80vh;object-fit:contain;background:#fff;margin-bottom:8px}
 </style>
 </head>
 <body>
-<h1>Linh kiện điện tử · <a href="flash.html" style="color:#7ab0ff">Nạp firmware ESP32</a></h1>
+<h1>Cửa hàng Serena PCB</h1>
+<nav class="tabs"><a href="index.html" aria-current="page">Sản phẩm</a><a href="flash.html">Nạp firmware</a></nav>
 <div id="grid"></div>
+<footer>Nguồn tham khảo: xiaozhi.vn</footer>
 <button id="bar" class="main"></button>
+<dialog id="zoom"><img alt=""><button>Đóng</button></dialog>
 
 <dialog id="cartBox">
   <div class="line"><b>Giỏ hàng & Thông tin nhận hàng</b><button id="close" aria-label="Đóng">✕</button></div>
@@ -69,21 +79,21 @@ let cart = {};
 try { cart = JSON.parse(localStorage.getItem("gio")) || {}; } catch {}
 
 function draw(){
-$("grid").innerHTML = SP.map(([ten,goc,ban,anh],i) => `
- <div class="card">${goc>ban ? `<span class="off">-${Math.round((1-ban/goc)*100)}%</span>` : ""}
+$("grid").innerHTML = SP.map(([ten,ban,anh],i) => `
+ <div class="card">
  <div class="img"><img src="${anh}" alt="${ten}" onerror="this.replaceWith('Chưa có ảnh')"></div>
- <div class="info">${ten}<div class="row"><div><s>${goc>ban ? vnd(goc) : ""}</s><span class="price">${vnd(ban)}</span></div>
+ <div class="info">${ten}<div class="row"><div><span class="price">${vnd(ban)}</span></div>
  <button class="main" data-add="${i}" aria-label="Thêm ${ten}">+</button></div></div></div>`).join("");
 }
 
 const picked = () => Object.entries(cart).filter(([i,q]) => SP[i] && q > 0);
-const sum = () => picked().reduce((t,[i,q]) => t + SP[i][2]*q, 0);
+const sum = () => picked().reduce((t,[i,q]) => t + SP[i][1]*q, 0);
 
 function render(){
   const list = picked(), tam = sum(), ship = list.length ? SHIP : 0;
   const count = list.reduce((t,[,q]) => t+q, 0);
   $("items").innerHTML = list.map(([i,q]) => `
-   <div class="line"><span>${SP[i][0]}</span><b>${vnd(SP[i][2]*q)}</b></div>
+   <div class="line"><span>${SP[i][0]}</span><b>${vnd(SP[i][1]*q)}</b></div>
    <div class="line"><span><button data-q="${i}" data-d="-1">−</button> ${q} <button data-q="${i}" data-d="1">+</button></span>
    <button data-del="${i}">Xóa</button></div>`).join("") || "<p>Giỏ hàng trống. Hãy bấm + để chọn sản phẩm.</p>";
   $("total").innerHTML = `<div class="line"><span>Tạm tính (${count} món)</span><span>${vnd(tam)}</span></div>
@@ -101,6 +111,14 @@ document.addEventListener("click", e => {
   else return;
   render();
 });
+$("grid").addEventListener("click", e => {
+  if (e.target.tagName !== "IMG") return;
+  const big = $("zoom").querySelector("img");
+  big.src = e.target.src.replace("sz=w800", "sz=w1600");
+  big.alt = e.target.alt;
+  $("zoom").showModal();
+});
+$("zoom").onclick = () => $("zoom").close();
 $("bar").onclick = () => $("cartBox").showModal();
 $("close").onclick = () => $("cartBox").close();
 $("clear").onclick = () => { cart = {}; render(); };
@@ -109,7 +127,7 @@ $("form").onsubmit = async e => {
   e.preventDefault();
   if (!picked().length) return $("msg").textContent = "Bạn chưa chọn sản phẩm.";
   const f = Object.fromEntries(new FormData(e.target));
-  const text = "ĐƠN HÀNG\n" + picked().map(([i,q]) => `- ${SP[i][0]} x${q}: ${vnd(SP[i][2]*q)}`).join("\n")
+  const text = "ĐƠN HÀNG\n" + picked().map(([i,q]) => `- ${SP[i][0]} x${q}: ${vnd(SP[i][1]*q)}`).join("\n")
    + `\nTổng (gồm ship ${vnd(SHIP)}): ${vnd(sum()+SHIP)}\nNgười nhận: ${f.ten} - ${f.sdt}\nĐịa chỉ: ${f.nha}, ${f.tinh}\nGhi chú: ${f.ghichu}`;
   const zalo = e.submitter?.value === "zalo" && ZALO;
   if (zalo) window.open("https://zalo.me/" + ZALO);
@@ -133,8 +151,8 @@ async function load(){
     const wb = XLSX.read(await r.text(), {type:"string", raw:true});
     const so = v => Number(String(v ?? "").replace(/\D/g, ""));   // nhận cả 26.000đ
     SP = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]])
-      .map(x => [x["Tên sản phẩm"], so(x["Giá gốc"]), so(x["Giá bán"]), duongDan(x["Ảnh"])])
-      .filter(x => x[0] && x[2] > 0);
+      .map(x => [x["Tên sản phẩm"], so(x["Giá bán"]), duongDan(x["Ảnh sản phẩm"] || x["Ảnh"])])
+      .filter(x => x[0] && x[1] > 0);
   } catch { $("grid").textContent = "Không đọc được Google Sheet. Hãy kiểm tra link SHEET."; return; }
   const byName = cart; cart = {};
   SP.forEach((p,i) => { if (byName[p[0]]) cart[i] = byName[p[0]]; });

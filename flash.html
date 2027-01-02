@@ -19,11 +19,15 @@ button:disabled{opacity:.4;cursor:default}
 .tip{border:1px solid #2c2e36;border-radius:10px;padding:0 14px;font-size:14px}
 progress{width:100%}
 pre{background:#000;border-radius:8px;padding:10px;height:180px;overflow:auto;font-size:12px;white-space:pre-wrap}
+.tabs{display:flex;gap:8px;overflow-x:auto;max-width:930px;margin:0 auto 16px;border-bottom:1px solid #39415c}
+.tabs a{padding:10px 16px;color:#aab3cc;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}
+.tabs a[aria-current]{color:#fff;border-color:#2f6fed;font-weight:700}
+footer{text-align:center;color:#8d95ad;font-size:13px;margin-top:24px}
 </style>
 </head>
 <body>
+<nav class="tabs"><a href="index.html">Sản phẩm</a><a href="flash.html" aria-current="page">Nạp firmware</a></nav>
 <main>
-<p><a href="index.html">Về trang sản phẩm</a></p>
 <h2>Nạp firmware từ file .bin</h2>
 <p>Nạp một file gộp hoặc nhiều file riêng theo từng offset.</p>
 <div id="files"></div>
@@ -48,6 +52,7 @@ pre{background:#000;border-radius:8px;padding:10px;height:180px;overflow:auto;fo
 <progress id="bar" max="100" value="0"></progress>
 <pre id="log"></pre>
 </main>
+<footer>Nguồn tham khảo: xiaozhi.vn</footer>
 <script type="module">
 const $ = id => document.getElementById(id);
 const log = t => { $("log").textContent += t + "\n"; $("log").scrollTop = 1e9; };
