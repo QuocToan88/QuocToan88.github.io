@@ -25,13 +25,25 @@ dialog::backdrop{background:#000a}
 .line{display:flex;justify-content:space-between;gap:10px;margin:8px 0}
 .box{background:#252c45;border-radius:10px;padding:8px 12px;margin:14px 0}
 input,select{width:100%;font:inherit;background:#222940;color:#fff;border:1px solid #404966;border-radius:9px;padding:11px;margin-bottom:8px}
-select{cursor:pointer;color-scheme:dark;min-width:0}
-select:invalid{color:#aab3cc}
-select option{color:#fff;background:#222940}
-select:disabled,#wardSearch:disabled{opacity:.6;cursor:not-allowed}
-#wardSearch{color-scheme:dark}
-#wardSearchStatus{font-size:13px;color:#aab3cc;margin:-2px 2px 8px}
-#wardSearchStatus[hidden]{display:none}
+/* Danh sách thả xuống có ô lọc ngay trong danh sách. */
+.address-picker{position:relative;margin-bottom:8px}
+.picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:46px;padding:11px;text-align:left;background:#222940;border:1px solid #404966;border-radius:9px}
+.picker-trigger .picker-value{flex:1;min-width:0;overflow-wrap:anywhere}
+.picker-trigger .placeholder{color:#aab3cc}
+.picker-trigger:disabled{opacity:.6;cursor:not-allowed}
+.picker-trigger[aria-expanded="true"]{border-color:#6696ff;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.picker-arrow{width:8px;height:8px;flex-shrink:0;border-right:2px solid #aab3cc;border-bottom:2px solid #aab3cc;transform:rotate(45deg);margin:-4px 3px 0 0}
+.picker-trigger[aria-expanded="true"] .picker-arrow{transform:rotate(225deg);margin:4px 3px 0 0}
+.picker-panel{position:absolute;top:calc(100% - 1px);left:0;right:0;z-index:10;background:#1e2439;border:1px solid #6696ff;border-radius:0 0 9px 9px;padding:7px;box-shadow:0 12px 28px #0008;color-scheme:dark}
+.picker-panel[hidden],.picker-empty[hidden]{display:none}
+.picker-filter{display:block;width:100%;margin:0 0 6px;padding:9px 10px;color-scheme:dark}
+.picker-filter:focus{outline:2px solid #6696ff;outline-offset:-1px}
+.picker-options{position:relative;overflow-y:auto;max-height:min(232px,32vh);max-height:min(232px,32dvh);overscroll-behavior:contain;scrollbar-gutter:stable}
+.picker-option{display:block;width:100%;min-height:40px;padding:10px;border:0;border-radius:5px;text-align:left;background:transparent;color:#e8ecf7;font:inherit;overflow-wrap:anywhere;}
+.picker-option[aria-selected="true"]{background:#354b83;color:#fff}
+.picker-option.is-active{background:#2f6fed;color:#fff}
+@media(hover:hover){.picker-option:hover{background:#2f6fed;color:#fff}}
+.picker-empty{padding:10px;color:#aab3cc;font-size:13px}
 .note{background:#33291f;border:1px solid #80602a;border-radius:9px;padding:10px;font-size:13px}
 .wide{width:100%;padding:11px;margin-top:8px}
 .tabs{display:flex;gap:8px;overflow-x:auto;width:100%;max-width:930px;margin:0 auto 16px;border-bottom:1px solid #39415c}
@@ -64,14 +76,28 @@ footer a:hover,footer a:focus-visible{text-decoration:underline}
     <p><b>Địa chỉ giao hàng</b></p>
     <input name="ten" placeholder="Họ và tên người nhận *" required>
     <input name="sdt" placeholder="Số điện thoại Zalo (10 số) *" pattern="0[0-9]{9}" inputmode="numeric" required>
-    <select name="tinh" id="province" aria-label="Tỉnh / Thành phố" required>
-      <option value="">Chọn Tỉnh / Thành phố *</option>
-    </select>
-    <input type="search" id="wardSearch" placeholder="Tìm nhanh xã/phường (VD: ba dinh)" aria-label="Tìm nhanh xã, phường, đặc khu" aria-controls="ward" aria-describedby="wardSearchStatus" autocomplete="off" enterkeyhint="search" disabled>
-    <div id="wardSearchStatus" role="status" hidden></div>
-    <select name="xa" id="ward" aria-label="Xã / Phường / Đặc khu" required disabled>
-      <option value="">Chọn Tỉnh / Thành phố trước</option>
-    </select>
+    <div class="address-picker" id="provincePicker">
+      <input type="hidden" name="tinh" id="province" value="">
+      <button type="button" class="picker-trigger" id="provinceTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="provincePanel">
+        <span class="picker-value placeholder">Chọn Tỉnh / Thành phố *</span><span class="picker-arrow" aria-hidden="true"></span>
+      </button>
+      <div class="picker-panel" id="provincePanel" hidden>
+        <input type="search" class="picker-filter" id="provinceSearch" placeholder="Tìm tỉnh / thành phố..." aria-label="Tìm tỉnh / thành phố" role="combobox" aria-autocomplete="list" aria-controls="provinceList" aria-expanded="false" autocomplete="off" enterkeyhint="search">
+        <div class="picker-options" id="provinceList" role="listbox" aria-label="Tỉnh / Thành phố"></div>
+        <div class="picker-empty" id="provinceEmpty" role="status" hidden>Không tìm thấy tỉnh/thành phố phù hợp.</div>
+      </div>
+    </div>
+    <div class="address-picker" id="wardPicker">
+      <input type="hidden" name="xa" id="ward" value="">
+      <button type="button" class="picker-trigger" id="wardTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="wardPanel" disabled>
+        <span class="picker-value placeholder">Chọn Tỉnh / Thành phố trước</span><span class="picker-arrow" aria-hidden="true"></span>
+      </button>
+      <div class="picker-panel" id="wardPanel" hidden>
+        <input type="search" class="picker-filter" id="wardSearch" placeholder="Tìm xã / phường / đặc khu..." aria-label="Tìm xã / phường / đặc khu" role="combobox" aria-autocomplete="list" aria-controls="wardList" aria-expanded="false" autocomplete="off" enterkeyhint="search">
+        <div class="picker-options" id="wardList" role="listbox" aria-label="Xã / Phường / Đặc khu"></div>
+        <div class="picker-empty" id="wardEmpty" role="status" hidden>Không tìm thấy xã/phường/đặc khu phù hợp.</div>
+      </div>
+    </div>
     <input name="nha" placeholder="Số nhà, tên đường, thôn / xóm *" required>
     <input name="ghichu" placeholder="Ghi chú đơn hàng (tùy chọn)">
     <div class="note"><b>Lưu ý xác nhận đơn qua Zalo</b><br>Bấm đặt hàng, nội dung đơn được sao chép sẵn. Hãy <b>Dán (Paste)</b> vào Zalo Shop và bấm gửi.</div>
@@ -146,53 +172,156 @@ const collator = new Intl.Collator("vi", {sensitivity:"base", numeric:true});
 const shortName = name => name.replace(/^(Thành phố|Tỉnh|Phường|Xã|Đặc khu)\s+/u, "");
 const compareArea = (a,b) => collator.compare(shortName(a),shortName(b)) || collator.compare(a,b);
 const areaMap = new Map(ADMINISTRATIVE_AREAS);
-const provinceSelect = $("province");
-const wardSelect = $("ward");
-const wardSearch = $("wardSearch");
-const wardSearchStatus = $("wardSearchStatus");
-
 // Chuẩn hóa để tìm được cả tên có dấu và không dấu, kể cả chữ đ/Đ.
 const normalizeSearch = value => value.toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d")
   .replace(/[^a-z0-9]+/g," ").trim();
 
-function setWardOptions(reset = false){
-  const wards = areaMap.get(provinceSelect.value);
-  if (reset || !wards) wardSearch.value = "";
-  wardSearch.disabled = !wards;
-  const previous = reset ? "" : wardSelect.value;
-  const query = normalizeSearch(wardSearch.value);
-  const words = query ? query.split(" ") : [];
-  const matches = (wards || []).filter(name => {
-    const normalized = normalizeSearch(name);
-    return words.every(word => normalized.includes(word));
-  }).sort(compareArea);
+let openedPicker = null;
 
-  const placeholder = !wards ? "Chọn Tỉnh / Thành phố trước"
-    : !matches.length ? "Không tìm thấy xã/phường phù hợp"
-    : "Chọn Xã / Phường / Đặc khu *";
-  wardSelect.replaceChildren(new Option(placeholder, ""));
-  wardSelect.disabled = !wards;
-  matches.forEach(name => wardSelect.add(new Option(name,name)));
-  wardSelect.value = matches.includes(previous) ? previous : "";
+function makeAddressPicker(id, label, placeholder, emptyParent, onPick){
+  const root = $(id+"Picker"), field = $(id), trigger = $(id+"Trigger");
+  const panel = $(id+"Panel"), search = $(id+"Search"), list = $(id+"List");
+  const empty = $(id+"Empty"), valueLabel = trigger.querySelector(".picker-value");
+  let options = [], matches = [], active = -1;
 
-  wardSearchStatus.hidden = !query;
-  wardSearchStatus.textContent = query
-    ? (matches.length ? `Tìm thấy ${matches.length} kết quả. Bấm danh sách bên dưới để chọn.`
-        : "Không tìm thấy. Hãy thử tên khác hoặc xóa từ khóa.")
-    : "";
+  function updateLabel(){
+    valueLabel.textContent = field.value || (trigger.disabled ? emptyParent : placeholder);
+    valueLabel.classList.toggle("placeholder", !field.value);
+    trigger.setAttribute("aria-label", field.value ? label + ": " + field.value : valueLabel.textContent);
+  }
+
+  function setActive(index, scroll = true){
+    active = index >= 0 && index < matches.length ? index : -1;
+    Array.from(list.children).forEach((node, i) => node.classList.toggle("is-active", i === active));
+    if (active < 0) {
+      search.removeAttribute("aria-activedescendant");
+      return;
+    }
+    const node = list.children[active];
+    search.setAttribute("aria-activedescendant", node.id);
+    if (scroll) {
+      if (node.offsetTop < list.scrollTop) list.scrollTop = node.offsetTop;
+      else if (node.offsetTop + node.offsetHeight > list.scrollTop + list.clientHeight) {
+        list.scrollTop = node.offsetTop + node.offsetHeight - list.clientHeight;
+      }
+    }
+  }
+
+  function render(){
+    const query = normalizeSearch(search.value);
+    const words = query ? query.split(" ") : [];
+    matches = options.filter(name => {
+      const normalized = normalizeSearch(name);
+      return words.every(word => normalized.includes(word));
+    });
+    const buttons = matches.map((name,i) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "picker-option";
+      option.id = id + "-option-" + i;
+      option.tabIndex = -1;
+      option.dataset.index = i;
+      option.textContent = name;
+      option.setAttribute("role","option");
+      option.setAttribute("aria-selected", String(name === field.value));
+      return option;
+    });
+    list.replaceChildren(...buttons);
+    empty.hidden = matches.length > 0;
+    list.scrollTop = 0;
+    const selected = matches.indexOf(field.value);
+    setActive(matches.length ? Math.max(0, selected) : -1);
+  }
+
+  function close(restoreFocus = false){
+    if (openedPicker === api) openedPicker = null;
+    if (panel.hidden) return;
+    panel.hidden = true;
+    trigger.setAttribute("aria-expanded","false");
+    search.setAttribute("aria-expanded","false");
+    search.removeAttribute("aria-activedescendant");
+    search.value = "";
+    if (restoreFocus) trigger.focus({preventScroll:true});
+  }
+
+  function open(){
+    if (trigger.disabled || !panel.hidden) return;
+    if (openedPicker) openedPicker.close();
+    openedPicker = api;
+    search.value = "";
+    panel.hidden = false;
+    trigger.setAttribute("aria-expanded","true");
+    search.setAttribute("aria-expanded","true");
+    render();
+    search.focus({preventScroll:true});
+    requestAnimationFrame(() => {
+      if (!panel.hidden) panel.scrollIntoView({block:"nearest",inline:"nearest"});
+    });
+  }
+
+  function pick(index){
+    const value = matches[index];
+    if (!value) return;
+    const previous = field.value;
+    field.value = value;
+    updateLabel();
+    close(true);
+    if (onPick && value !== previous) onPick(value);
+  }
+
+  const api = {
+    root, open, close,
+    setOptions(names, reset = false){
+      options = [...names].sort(compareArea);
+      if (reset || !options.includes(field.value)) field.value = "";
+      trigger.disabled = options.length === 0;
+      close();
+      search.value = "";
+      updateLabel();
+    }
+  };
+
+  trigger.addEventListener("click", () => panel.hidden ? open() : close(true));
+  search.addEventListener("input", render);
+  search.addEventListener("keydown", e => {
+    if (e.isComposing) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (matches.length) setActive((active + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault(); // Enter trong ô lọc chỉ chọn địa chỉ, không gửi đơn.
+      if (active >= 0) pick(active);
+    }
+  });
+  list.addEventListener("click", e => {
+    const option = e.target.closest(".picker-option");
+    if (option && list.contains(option)) pick(Number(option.dataset.index));
+  });
+  root.addEventListener("focusout", e => {
+    if (e.relatedTarget && !root.contains(e.relatedTarget)) close();
+  });
+  updateLabel();
+  return api;
 }
 
-[...areaMap.keys()].sort(compareArea).forEach(name => provinceSelect.add(new Option(name,name)));
-provinceSelect.addEventListener("change", () => setWardOptions(true));
-wardSearch.addEventListener("input", () => setWardOptions());
-wardSearch.addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.isComposing) {
-    e.preventDefault(); // Không gửi đơn hàng khi nhấn Enter để tìm xã/phường.
-    if (wardSelect.options.length > 1) wardSelect.focus();
-  }
+const wardPicker = makeAddressPicker("ward","Xã / Phường / Đặc khu","Chọn Xã / Phường / Đặc khu *","Chọn Tỉnh / Thành phố trước");
+const provincePicker = makeAddressPicker("province","Tỉnh / Thành phố","Chọn Tỉnh / Thành phố *","Chọn Tỉnh / Thành phố *", name => {
+  wardPicker.setOptions(areaMap.get(name) || [], true);
 });
-setWardOptions(true);
+provincePicker.setOptions([...areaMap.keys()]);
+wardPicker.setOptions([], true);
+
+// Chỉ mở một menu mỗi lần; bấm ra ngoài hoặc đóng giỏ thì đóng menu.
+document.addEventListener("pointerdown", e => {
+  if (openedPicker && !openedPicker.root.contains(e.target)) openedPicker.close();
+});
+$("cartBox").addEventListener("close", () => { if (openedPicker) openedPicker.close(); });
+
 let cart = {};
 try { cart = JSON.parse(localStorage.getItem("gio")) || {}; } catch {}
 
@@ -249,7 +378,11 @@ $("form").onsubmit = async e => {
   e.preventDefault();
   if (!picked().length) return $("msg").textContent = "Bạn chưa chọn sản phẩm.";
   const f = Object.fromEntries(new FormData(e.target));
-  if (!f.tinh || !f.xa) return $("msg").textContent = "Vui lòng chọn tỉnh/thành phố và xã/phường/đặc khu.";
+  if (!f.tinh || !areaMap.get(f.tinh)?.includes(f.xa)) {
+    $("msg").textContent = "Vui lòng chọn tỉnh/thành phố và xã/phường/đặc khu.";
+    (areaMap.has(f.tinh) ? wardPicker : provincePicker).open();
+    return;
+  }
   const text = "ĐƠN HÀNG\n" + picked().map(([i,q]) => `- ${SP[i][0]} x${q}: ${vnd(SP[i][1]*q)}`).join("\n")
    + `\nTổng (gồm ship ${vnd(SHIP)}): ${vnd(sum()+SHIP)}\nNgười nhận: ${f.ten} - ${f.sdt}\nĐịa chỉ: ${f.nha}, ${f.xa}, ${f.tinh}\nGhi chú: ${f.ghichu}`;
   const zalo = e.submitter?.value === "zalo" && ZALO;
