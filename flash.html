@@ -13,12 +13,19 @@ button,input,select{font:inherit;color:#fff;background:#222329;border:1px solid 
 button{cursor:pointer}
 button:disabled{opacity:.4;cursor:default}
 #go{background:#2f5fd0}
+#erase{background:#9d2638;border-color:#af4050}
+#erase:not(:disabled):hover{background:#b63044}
+#logToggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-top:14px;text-align:left}
+#logToggle[aria-expanded="true"]{border-color:#7ab0ff}
+.log-arrow{width:8px;height:8px;margin-right:4px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);flex-shrink:0}
+#logToggle[aria-expanded="true"] .log-arrow{transform:rotate(225deg)}
+#logPanel[hidden]{display:none}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
 .off{width:110px}
 .file{flex:1;min-width:200px}
 .tip{border:1px solid #2c2e36;border-radius:10px;padding:0 14px;font-size:14px}
 progress{width:100%}
-pre{background:#000;border-radius:8px;padding:10px;height:180px;overflow:auto;font-size:12px;white-space:pre-wrap}
+pre{background:#000;border-radius:8px;margin:10px 0 0;padding:10px;height:220px;overflow:auto;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .tabs{display:flex;gap:8px;overflow-x:auto;width:100%;max-width:930px;margin:0 auto 16px;border-bottom:1px solid #39415c}
 .tabs a{padding:10px 16px;color:#aab3cc;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}
 .tabs a[aria-current]{color:#fff;border-color:#2f6fed;font-weight:700}
@@ -48,12 +55,19 @@ footer a:hover,footer a:focus-visible{text-decoration:underline}
 <div class="row">
 <label>Baud <select id="baud"><option>115200</option><option>460800</option><option>921600</option></select></label>
 <button id="connect">Kết nối thiết bị</button>
+<button type="button" id="erase" disabled title="Xóa toàn bộ bộ nhớ flash của ESP32 / ESP32-S3">Xóa Flash</button>
 <button id="go" disabled>Bắt đầu nạp</button>
 <button id="close" disabled>Đóng cổng</button>
 </div>
 <p id="status" role="status">Chưa kết nối</p>
-<progress id="bar" max="100" value="0"></progress>
-<pre id="log"></pre>
+<progress id="bar" max="100" value="0" aria-label="Tiến trình xóa hoặc nạp firmware"></progress>
+<button type="button" id="logToggle" aria-expanded="false" aria-controls="logPanel">
+  <span id="logToggleLabel">Xem nhật ký thao tác (Flash Logs)</span>
+  <span class="log-arrow" aria-hidden="true"></span>
+</button>
+<div id="logPanel" hidden>
+  <pre id="log" aria-label="Nhật ký thao tác Flash" tabindex="0"></pre>
+</div>
 </main>
 <footer>
   <div class="footer-contact">
@@ -65,51 +79,133 @@ footer a:hover,footer a:focus-visible{text-decoration:underline}
 </footer>
 <script type="module">
 const $ = id => document.getElementById(id);
-const log = t => { $("log").textContent += t + "\n"; $("log").scrollTop = 1e9; };
-const status = t => $("status").textContent = t;
-let transport, loader, busy = false;
+const appendLog = (text, newline = false) => {
+  const log = $("log");
+  log.textContent += String(text) + (newline ? "\n" : "");
+  if (!$("logPanel").hidden) log.scrollTop = log.scrollHeight;
+};
+const eventLog = text => {
+  const stamp = new Date().toLocaleTimeString("vi-VN",{hour12:false});
+  if ($("log").textContent && !$("log").textContent.endsWith("\n")) appendLog("", true);
+  appendLog("[" + stamp + "] " + text, true);
+};
+const status = text => {
+  $("status").textContent = text;
+  eventLog(text);
+};
+const errorText = error => error?.message || String(error);
+let transport = null, loader = null, ready = false, busy = false;
+
+$("logToggle").onclick = () => {
+  const panel = $("logPanel");
+  panel.hidden = !panel.hidden;
+  $("logToggle").setAttribute("aria-expanded", String(!panel.hidden));
+  $("logToggleLabel").textContent = panel.hidden
+    ? "Xem nhật ký thao tác (Flash Logs)"
+    : "Ẩn nhật ký thao tác (Flash Logs)";
+  if (!panel.hidden) $("log").scrollTop = $("log").scrollHeight;
+};
+// Nhật ký được ghi ngay cả khi hộp log đang ẩn.
+eventLog("Sẵn sàng. Chọn cổng USB để kết nối ESP32 / ESP32-S3.");
 
 function addRow(offset) {
   const d = document.createElement("div");
   d.className = "row";
-  d.innerHTML = `<input class="off" aria-label="Offset" value="${offset}"><input class="file" type="file" accept=".bin"><button>Xóa</button>`;
+  d.innerHTML = `<input class="off" aria-label="Offset" value="${offset}"><input class="file" type="file" accept=".bin"><button type="button">Xóa</button>`;
   d.querySelector("button").onclick = () => { if ($("files").children.length > 1 && !busy) d.remove(); };
   $("files").append(d);
 }
 addRow("0x0");
-$("add").onclick = () => addRow("0x10000");
+$("add").onclick = () => { if (!busy) addRow("0x10000"); };
 
-function state(connected) {
-  $("connect").disabled = $("baud").disabled = connected || busy;
-  $("go").disabled = $("close").disabled = !connected || busy;
+function state() {
+  $("connect").disabled = $("baud").disabled = Boolean(transport) || busy;
+  $("go").disabled = $("erase").disabled = !ready || busy;
+  $("close").disabled = !transport || busy;
+  $("add").disabled = busy;
+  for (const control of $("files").querySelectorAll("input,button")) control.disabled = busy;
 }
+
 async function disconnect() {
-  try { await transport?.disconnect(); } catch {}
-  transport = loader = null;
-  state(false);
+  const current = transport;
+  ready = false;
+  loader = transport = null;
+  try { await current?.disconnect(); return true; }
+  catch (e) { eventLog("Lỗi khi đóng cổng: " + errorText(e)); return false; }
 }
+state();
 
 $("connect").onclick = async () => {
+  if (busy || transport) return;
   if (!navigator.serial) return status("Trình duyệt không hỗ trợ. Hãy dùng Chrome hoặc Edge trên máy tính.");
+  busy = true;
+  state();
+  $("bar").value = 0;
   try {
+    status("Chọn cổng USB...");
     const port = await navigator.serial.requestPort();
-    $("connect").disabled = true;
     status("Đang kết nối...");
     const { ESPLoader, Transport } = await import("https://cdn.jsdelivr.net/npm/esptool-js@0.4.5/bundle.js");
     transport = new Transport(port, true);
     loader = new ESPLoader({ transport, baudrate: +$("baud").value,
-      terminal: { clean() {}, writeLine: log, write: log } });
+      terminal: { clean() {}, writeLine: t => appendLog(t,true), write: t => appendLog(t) } });
     const chip = await loader.main();
+    ready = true;
     status("Đã kết nối: " + chip);
-    state(true);
   } catch (e) {
     await disconnect();
-    status("Không kết nối được: " + e.message + ". Thử giữ nút BOOT rồi kết nối lại.");
+    status("Không kết nối được: " + errorText(e) + ". Thử giữ nút BOOT rồi kết nối lại.");
+  } finally {
+    busy = false;
+    state();
   }
 };
-$("close").onclick = async () => { await disconnect(); status("Đã đóng cổng"); };
+
+$("close").onclick = async () => {
+  if (busy || !transport) return;
+  busy = true;
+  state();
+  const closed = await disconnect();
+  busy = false;
+  state();
+  status(closed ? "Đã đóng cổng" : "Không đóng được cổng. Hãy kiểm tra hoặc cắm lại USB.");
+};
+
+$("erase").onclick = async () => {
+  if (!ready || !loader || busy) return;
+  const confirmed = window.confirm(
+    "XÓA TOÀN BỘ FLASH?\n\nThao tác này sẽ xóa firmware, bootloader, bảng phân vùng, NVS, cấu hình Wi-Fi và dữ liệu trong flash. Thiết bị sẽ không khởi động cho đến khi nạp lại đầy đủ firmware.\n\nKhông thực hiện nếu thiết bị bật Secure Boot/Flash Encryption hoặc chưa có firmware thay thế.\n\nBạn có chắc chắn muốn xóa?"
+  );
+  if (!confirmed) {
+    eventLog("Đã hủy thao tác xóa Flash.");
+    return;
+  }
+  busy = true;
+  state();
+  $("bar").removeAttribute("value"); // Tiến trình không xác định khi chờ chip xóa flash.
+  status("Đang xóa toàn bộ Flash, đừng rút cáp USB...");
+  try {
+    if (typeof loader.eraseFlash !== "function") throw new Error("Thư viện không hỗ trợ Erase Flash");
+    await loader.eraseFlash();
+    $("bar").value = 100;
+    // Không reset hoặc đóng cổng: giữ chế độ nạp để ghi firmware mới ngay.
+    status("Đã xóa sạch Flash. Hãy chọn file .bin và bấm Bắt đầu nạp.");
+  } catch (e) {
+    $("bar").value = 0;
+    ready = false;
+    status("Lỗi xóa Flash: " + errorText(e) + ". Hãy đóng cổng và kết nối lại.");
+  } finally {
+    busy = false;
+    state();
+  }
+};
 
 $("go").onclick = async () => {
+  if (!ready || !loader || busy) return;
+  busy = true;
+  state();
+  $("bar").value = 0;
+  let writing = false;
   try {
     const fileArray = [];
     for (const row of $("files").children) {
@@ -118,22 +214,35 @@ $("go").onclick = async () => {
       if (!file) throw new Error("Có mục chưa chọn file .bin");
       if (!off.value.trim() || !Number.isInteger(address) || address < 0 || address % 4096) throw new Error("Offset không hợp lệ: " + off.value);
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (!bytes.length) throw new Error("File .bin rỗng: " + file.name);
       let data = "";
       for (let i = 0; i < bytes.length; i += 32768) data += String.fromCharCode(...bytes.subarray(i, i + 32768));
       fileArray.push({ data, address });
+      eventLog("Firmware: " + file.name + " | " + bytes.length + " byte | Offset 0x" + address.toString(16).toUpperCase());
     }
-    busy = true; state(true); status("Đang nạp, đừng rút cáp...");
+    writing = true;
+    status("Đang nạp, đừng rút cáp...");
     await loader.writeFlash({ fileArray, flashSize: "keep", flashMode: "keep", flashFreq: "keep",
       eraseAll: false, compress: true,
-      reportProgress: (i, done, total) => $("bar").value = (i + done / total) / fileArray.length * 100 });
-    await transport.setRTS(true);
-    await new Promise(r => setTimeout(r, 100));
-    await transport.setRTS(false);
-    status("Nạp xong. Nếu mạch chưa chạy, hãy bấm nút RESET.");
+      reportProgress: (i, done, total) => { if (total > 0) $("bar").value = (i + done / total) / fileArray.length * 100; } });
+    $("bar").value = 100;
+    // Sau reset, stub nạp có thể không còn chạy. Đóng cổng, kết nối lại nếu nạp/xóa lần nữa.
+    ready = false;
+    try {
+      await transport.setRTS(true);
+      await new Promise(r => setTimeout(r, 100));
+      await transport.setRTS(false);
+      status("Nạp xong. Nếu mạch chưa chạy, hãy bấm RESET. Đóng cổng rồi kết nối lại nếu muốn nạp tiếp.");
+    } catch (e) {
+      status("Nạp xong nhưng chưa reset được: " + errorText(e) + ". Hãy đóng cổng và bấm RESET.");
+    }
   } catch (e) {
-    status("Lỗi: " + e.message);
+    if (writing) ready = false;
+    status("Lỗi nạp: " + errorText(e) + (writing ? ". Hãy đóng cổng và kết nối lại." : ""));
+  } finally {
+    busy = false;
+    state();
   }
-  busy = false; state(!!loader);
 };
 </script>
 </body>
