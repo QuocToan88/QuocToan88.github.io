@@ -23,6 +23,35 @@ button:disabled{opacity:.4;cursor:default}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
 .off{width:110px}
 .file{flex:1;min-width:200px}
+.source-heading{font-size:15px;margin:0 0 10px}
+.source-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px;padding:0;border:0}
+.source-option{display:flex;align-items:flex-start;gap:10px;min-width:0;box-sizing:border-box;padding:13px;border:1px solid #3a3c46;border-radius:9px;background:#1b1c22;cursor:pointer}
+.source-option:has(input:checked){background:#1a2941;border-color:#5788e8}
+.source-option:has(input:disabled){cursor:default;opacity:.75}
+.source-option input[type=radio]{accent-color:#4d84ee;flex-shrink:0;margin:4px 0 0;padding:0}
+.source-option strong{display:block;font-weight:600}
+.source-option small{display:block;color:#aab3c3;font-size:12px;margin-top:3px}
+.firmware-panel{padding:16px;border:1px solid #353741;border-radius:10px;background:#18191f}
+.firmware-panel[hidden]{display:none}
+.fw-panel-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.fw-panel-header strong{margin-right:auto}
+.fw-panel-header small{color:#aab3c3;font-size:12px}
+#refreshRepo{font-size:12px;padding:6px 9px}
+.repo-fields{display:grid;grid-template-columns:minmax(0,1fr) 120px;align-items:end;gap:12px}
+.repo-field{display:grid;min-width:0;gap:6px;color:#cbd0dc;font-size:13px}
+.repo-field input,.repo-field select{box-sizing:border-box;width:100%;min-width:0;max-width:100%;color:#fff;font-size:14px}
+.repo-meta,.fw-info{font-size:13px;color:#aab3c3;overflow-wrap:anywhere;margin:10px 0 0}
+.repo-meta.error{color:#ff9ba5}
+#repoFirmware:disabled,#repoOffset:disabled{opacity:.55}
+.tip{margin:14px 0 20px}
+@media(max-width:600px){
+ body{padding:10px}main{padding:14px}
+ .source-options,.repo-fields{grid-template-columns:1fr}
+ .firmware-panel{padding:12px}
+ .file{min-width:0;width:100%;flex:1 1 100%;box-sizing:border-box}
+ .off{width:100px;box-sizing:border-box}
+ .fw-panel-header{gap:7px}
+}
 .tip{border:1px solid #2c2e36;border-radius:10px;padding:0 14px;font-size:14px}
 progress{width:100%}
 pre{background:#000;border-radius:8px;margin:10px 0 0;padding:10px;height:220px;overflow:auto;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -38,10 +67,42 @@ footer a:hover,footer a:focus-visible{text-decoration:underline}
 <body>
 <nav class="tabs"><a href="index.html">Sản phẩm</a><a href="flash.html" aria-current="page">Nạp firmware</a></nav>
 <main>
-<h2>Nạp firmware từ file .bin</h2>
-<p>Nạp một file gộp hoặc nhiều file riêng theo từng offset.</p>
-<div id="files"></div>
-<button id="add">+ Thêm mục</button>
+<h2>Nạp firmware ESP32 / ESP32-S3</h2>
+<h3 class="source-heading">Nguồn firmware</h3>
+<fieldset class="source-options" aria-label="Chọn nguồn firmware">
+  <label class="source-option">
+    <input type="radio" name="firmwareSource" id="sourceLocal" value="local">
+    <span><strong>Chọn file từ máy tính</strong><small>Nạp file .bin gộp hoặc nhiều file</small></span>
+  </label>
+  <label class="source-option">
+    <input type="radio" name="firmwareSource" id="sourceRepo" value="repo" checked>
+    <span><strong>Firmware có sẵn</strong><small>Chọn trong thư mục firmware xiaozhi</small></span>
+  </label>
+</fieldset>
+<section class="firmware-panel" id="repoPanel" aria-label="Firmware có sẵn trên GitHub">
+  <div class="fw-panel-header">
+    <strong>Firmware Xiaozhi</strong>
+    <small id="repoCount">Đang tải danh sách...</small>
+    <button type="button" id="refreshRepo">Làm mới</button>
+  </div>
+  <div class="repo-fields">
+    <label class="repo-field">Chọn firmware
+      <select id="repoFirmware" disabled>
+        <option value="">-- Đang tải danh sách --</option>
+      </select>
+    </label>
+    <label class="repo-field">Offset
+      <input id="repoOffset" type="text" value="0x0" placeholder="0x0" autocomplete="off" spellcheck="false">
+    </label>
+  </div>
+  <p class="repo-meta" id="repoMeta" role="status">Đang kết nối GitHub...</p>
+  <p class="fw-info">Kiểm tra đúng loại chip và offset trước khi nạp.</p>
+</section>
+<section class="firmware-panel" id="localPanel" aria-label="Firmware từ máy tính" hidden>
+  <div class="fw-panel-header"><strong>File firmware từ máy tính</strong></div>
+  <div id="files"></div>
+  <button type="button" id="add">+ Thêm mục</button>
+</section>
 <div class="tip">
 <p><b>Offset thường dùng</b></p>
 <ul>
@@ -96,6 +157,123 @@ const status = text => {
 const errorText = error => error?.message || String(error);
 let transport = null, loader = null, ready = false, busy = false;
 
+// Danh mục lấy từ chính thư mục GitHub của Serena PCB, không cần token.
+const REPO_API = "https://api.github.com/repos/QuocToan88/quoctoan88.github.io/contents/firmware%20xiaozhi?ref=main";
+const REPO_RAW = "https://raw.githubusercontent.com/QuocToan88/quoctoan88.github.io/main/firmware%20xiaozhi/";
+let repoFiles = new Map(), repoLoading = false, repoLoaded = false;
+const useRepo = () => $("sourceRepo").checked;
+const formatMB = size => (size / 1e6).toLocaleString("vi-VN",{minimumFractionDigits:2,maximumFractionDigits:2}) + " MB";
+const selectedRepo = () => repoFiles.get($("repoFirmware").value);
+
+function setRepoMeta(text, error = false) {
+  $("repoMeta").textContent = text;
+  $("repoMeta").classList.toggle("error", error);
+}
+function updateRepoMeta() {
+  const file = selectedRepo();
+  if (file) setRepoMeta("Dung lượng: " + formatMB(file.size) + " · Nguồn: GitHub");
+  else if (repoFiles.size) setRepoMeta("Chọn một file .bin để nạp.");
+  else setRepoMeta("Chưa có firmware .bin trong thư mục GitHub.");
+}
+
+async function loadRepoList() {
+  if (busy || repoLoading) return;
+  repoLoading = true;
+  state();
+  $("repoCount").textContent = "Đang tải...";
+  setRepoMeta("Đang cập nhật danh sách firmware từ GitHub...");
+  eventLog("Đang tải danh sách: firmware xiaozhi");
+  try {
+    const response = await fetch(REPO_API,{cache:"no-cache"});
+    if (!response.ok) {
+      if (response.status === 403 || response.status === 429) throw new Error("GitHub giới hạn lượt truy cập. Hãy thử lại sau");
+      throw new Error("GitHub HTTP " + response.status);
+    }
+    const data = await response.json();
+    if (!Array.isArray(data)) throw new Error("Danh sách GitHub không hợp lệ");
+    const list = data.filter(f => f && f.type === "file" && typeof f.name === "string"
+        && /\.bin$/i.test(f.name) && !/[\/\\]/.test(f.name)
+        && Number.isSafeInteger(f.size) && f.size >= 0 && /^[0-9a-f]{40}$/i.test(f.sha))
+      .sort((a,b) => a.name.localeCompare(b.name,"vi",{numeric:true,sensitivity:"base"}));
+    const old = $("repoFirmware").value;
+    repoFiles = new Map(list.map(f => [f.name,{name:f.name,size:f.size,sha:f.sha.toLowerCase()}]));
+    const choices = [new Option(list.length ? "-- Chọn firmware có sẵn --" : "-- Chưa có file .bin --","")];
+    for (const f of list) choices.push(new Option(f.name,f.name));
+    $("repoFirmware").replaceChildren(...choices);
+    $("repoFirmware").value = repoFiles.has(old) ? old : "";
+    repoLoaded = true;
+    $("repoCount").textContent = list.length + " file .bin";
+    updateRepoMeta();
+    eventLog("Đã tải danh sách: " + list.length + " file .bin.");
+  } catch (e) {
+    $("repoCount").textContent = repoFiles.size ? repoFiles.size + " file (danh sách cũ)" : "Không tải được";
+    if (!repoFiles.size) $("repoFirmware").replaceChildren(new Option("-- Không tải được danh sách --",""));
+    setRepoMeta("Không tải được danh sách: " + errorText(e) + ". Bấm Làm mới hoặc chọn file từ máy tính.",true);
+    eventLog("Lỗi tải danh sách firmware: " + errorText(e));
+  } finally {
+    repoLoading = false;
+    state();
+  }
+}
+
+function applySource() {
+  $("repoPanel").hidden = !useRepo();
+  $("localPanel").hidden = useRepo();
+  state();
+  if (useRepo() && !repoLoaded && !repoLoading) loadRepoList();
+}
+$("sourceLocal").onchange = applySource;
+$("sourceRepo").onchange = applySource;
+$("refreshRepo").onclick = loadRepoList;
+$("repoFirmware").onchange = () => { updateRepoMeta(); state(); };
+
+function parseOffset(text) {
+  const value = text.trim(), address = Number(value);
+  if (!value || !Number.isSafeInteger(address) || address < 0 || address > 0xFFFFFFFF || address % 4096) {
+    throw new Error("Offset không hợp lệ: " + text + " (cần là bội số 0x1000)");
+  }
+  return address;
+}
+
+function makeFlashFile(name, bytes, address) {
+  if (!bytes.length) throw new Error("File .bin rỗng: " + name);
+  if (address + bytes.length > 0x100000000) throw new Error("File vượt quá vùng địa chỉ flash: " + name);
+  let data = "";
+  for (let i = 0; i < bytes.length; i += 32768) data += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  eventLog("Firmware: " + name + " | " + bytes.length + " byte | Offset 0x" + address.toString(16).toUpperCase());
+  return {data,address};
+}
+
+function checkOverlap(files) {
+  const regions = files.map(f => ({start:f.address,end:f.address + Math.ceil(f.data.length / 4096)*4096}))
+    .sort((a,b) => a.start-b.start);
+  for (let i=1;i<regions.length;i++) {
+    if (regions[i].start < regions[i-1].end) throw new Error("Các file có vùng flash trùng nhau. Hãy kiểm tra lại offset.");
+  }
+}
+
+async function downloadRepoFirmware(file) {
+  $("bar").removeAttribute("value");
+  status("Đang tải firmware từ GitHub: " + file.name + " (" + formatMB(file.size) + ")...");
+  const response = await fetch(REPO_RAW + encodeURIComponent(file.name),{cache:"no-store"});
+  if (!response.ok) throw new Error("Không tải được firmware: HTTP " + response.status);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length !== file.size) throw new Error("Dung lượng file khác danh sách GitHub. Hãy bấm Làm mới rồi thử lại");
+  // SHA-1 Git blob (không phải SHA-1 trực tiếp của nội dung file).
+  // So khớp bản tải về với SHA của mục đã chọn, tránh ghi dữ liệu bị thay đổi hoặc không đúng.
+  if (!globalThis.crypto?.subtle) throw new Error("Không kiểm tra được firmware trong trình duyệt này. Hãy dùng Chrome/Edge qua HTTPS");
+  const header = new TextEncoder().encode("blob " + bytes.length + "\0");
+  const blob = new Uint8Array(header.length + bytes.length);
+  blob.set(header,0);
+  blob.set(bytes,header.length);
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-1",blob));
+  const sha = Array.from(digest,b => b.toString(16).padStart(2,"0")).join("");
+  if (sha !== file.sha) throw new Error("Firmware đã thay đổi hoặc tải không đúng. Hãy bấm Làm mới rồi thử lại");
+  eventLog("Đã tải và kiểm tra firmware GitHub: " + file.name + " (khớp kích thước và SHA Git).");
+  $("bar").value = 0;
+  return bytes;
+}
+
 $("logToggle").onclick = () => {
   const panel = $("logPanel");
   panel.hidden = !panel.hidden;
@@ -116,13 +294,18 @@ function addRow(offset) {
   $("files").append(d);
 }
 addRow("0x0");
-$("add").onclick = () => { if (!busy) addRow("0x10000"); };
+$("add").onclick = () => { if (!busy) addRow("0x0"); };
 
 function state() {
   $("connect").disabled = $("baud").disabled = Boolean(transport) || busy;
-  $("go").disabled = $("erase").disabled = !ready || busy;
+  $("erase").disabled = !ready || busy;
+  $("go").disabled = !ready || busy || (useRepo() && (repoLoading || !selectedRepo()));
   $("close").disabled = !transport || busy;
   $("add").disabled = busy;
+  $("sourceLocal").disabled = $("sourceRepo").disabled = busy;
+  $("repoFirmware").disabled = busy || repoLoading || !repoFiles.size;
+  $("repoOffset").disabled = busy;
+  $("refreshRepo").disabled = busy || repoLoading;
   for (const control of $("files").querySelectorAll("input,button")) control.disabled = busy;
 }
 
@@ -208,18 +391,24 @@ $("go").onclick = async () => {
   let writing = false;
   try {
     const fileArray = [];
-    for (const row of $("files").children) {
-      const [off, input] = row.querySelectorAll("input");
-      const file = input.files[0], address = Number(off.value.trim());
-      if (!file) throw new Error("Có mục chưa chọn file .bin");
-      if (!off.value.trim() || !Number.isInteger(address) || address < 0 || address % 4096) throw new Error("Offset không hợp lệ: " + off.value);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (!bytes.length) throw new Error("File .bin rỗng: " + file.name);
-      let data = "";
-      for (let i = 0; i < bytes.length; i += 32768) data += String.fromCharCode(...bytes.subarray(i, i + 32768));
-      fileArray.push({ data, address });
-      eventLog("Firmware: " + file.name + " | " + bytes.length + " byte | Offset 0x" + address.toString(16).toUpperCase());
+    if (useRepo()) {
+      const file = selectedRepo();
+      if (repoLoading || !file) throw new Error("Chưa chọn firmware có sẵn");
+      const address = parseOffset($("repoOffset").value);
+      const bytes = await downloadRepoFirmware(file);
+      fileArray.push(makeFlashFile(file.name,bytes,address));
+    } else {
+      for (const row of $("files").children) {
+        const [off, input] = row.querySelectorAll("input");
+        const file = input.files[0];
+        if (!file) throw new Error("Có mục chưa chọn file .bin");
+        if (!/\.bin$/i.test(file.name)) throw new Error("Chỉ hỗ trợ file .bin: " + file.name);
+        const address = parseOffset(off.value);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        fileArray.push(makeFlashFile(file.name,bytes,address));
+      }
     }
+    checkOverlap(fileArray);
     writing = true;
     status("Đang nạp, đừng rút cáp...");
     await loader.writeFlash({ fileArray, flashSize: "keep", flashMode: "keep", flashFreq: "keep",
@@ -238,12 +427,16 @@ $("go").onclick = async () => {
     }
   } catch (e) {
     if (writing) ready = false;
+    else $("bar").value = 0;
     status("Lỗi nạp: " + errorText(e) + (writing ? ". Hãy đóng cổng và kết nối lại." : ""));
   } finally {
     busy = false;
     state();
   }
 };
+
+// Mặc định mở danh sách firmware có sẵn (offset 0x0, có thể sửa).
+applySource();
 </script>
 </body>
 </html>
