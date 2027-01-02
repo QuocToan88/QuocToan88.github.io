@@ -8,7 +8,17 @@
 *{box-sizing:border-box}
 body{margin:0;background:#0d1224;color:#e8ecf7;font-family:system-ui,sans-serif;padding:16px 16px 90px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 h1{width:100%;max-width:930px;margin:0 auto 16px;font-size:22px}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;width:100%;max-width:930px;margin:0 auto}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;width:100%;max-width:930px;margin:0 auto;scroll-margin-top:16px}
+#pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;width:100%;max-width:930px;margin:20px auto 0;font-size:14px}
+#pagination[hidden]{display:none}
+.page-links,#pageNumbers,#pageJump{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px}
+#pagination button{min-height:38px;min-width:38px;padding:7px 10px;white-space:nowrap}
+#pagination button[aria-current="page"]{background:#2f6fed;border-color:#2f6fed;font-weight:700}
+#pagination button:disabled{opacity:.4;cursor:not-allowed}
+.page-ellipsis{padding:0 3px;color:#aab3cc}
+#pageStatus{font-variant-numeric:tabular-nums;color:#aab3cc;white-space:nowrap}
+#pageInput{width:65px;height:38px;margin:0;padding:7px;text-align:center}
+@media(max-width:420px){#pagination{gap:8px;font-size:13px}#pagination button{min-width:34px;padding:6px 8px}.page-links,#pageNumbers,#pageJump{gap:4px}}
 .card{background:#1e2439;border:1px solid #39415c;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;position:relative}
 .img{aspect-ratio:1;background:#fff;display:grid;place-items:center;color:#889}
 .img img{width:100%;height:100%;object-fit:cover}
@@ -62,7 +72,20 @@ footer a:hover,footer a:focus-visible{text-decoration:underline}
 <body>
 <h1>Cửa hàng Serena PCB</h1>
 <nav class="tabs"><a href="index.html" aria-current="page">Sản phẩm</a><a href="flash.html">Nạp firmware</a></nav>
-<div id="grid"></div>
+<div id="grid" aria-label="Danh sách sản phẩm"></div>
+<nav id="pagination" aria-label="Phân trang sản phẩm" hidden>
+  <div class="page-links">
+    <button type="button" id="pagePrev">‹ Trang trước</button>
+    <div id="pageNumbers"></div>
+    <button type="button" id="pageNext">Trang tiếp ›</button>
+  </div>
+  <span id="pageStatus" role="status" aria-live="polite"></span>
+  <form id="pageJump">
+    <label for="pageInput">Đến trang</label>
+    <input type="number" id="pageInput" min="1" step="1" required inputmode="numeric" aria-label="Số trang cần đến">
+    <button type="submit">Đi</button>
+  </form>
+</nav>
 <button id="bar" class="main"></button>
 <dialog id="zoom" aria-label="Ảnh sản phẩm phóng to"><img alt=""><button type="button">Đóng</button></dialog>
 
@@ -323,13 +346,62 @@ $("cartBox").addEventListener("close", () => { if (openedPicker) openedPicker.cl
 let cart = {};
 try { cart = JSON.parse(localStorage.getItem("gio")) || {}; } catch {}
 
+const PAGE_SIZE = 10;
+let currentPage = 1;
+const totalPages = () => Math.max(1, Math.ceil(SP.length / PAGE_SIZE));
+
 function draw(){
-$("grid").innerHTML = SP.map(([ten,ban,anh],i) => `
+  currentPage = Math.min(Math.max(currentPage,1), totalPages());
+  const start = (currentPage - 1) * PAGE_SIZE;
+  $("grid").innerHTML = SP.slice(start, start + PAGE_SIZE).map(([ten,ban,anh],i) => `
  <div class="card">
  <div class="img"><img src="${anh}" alt="${ten}" onerror="this.replaceWith('Chưa có ảnh')"></div>
  <div class="info">${ten}<div class="row"><div><span class="price">${vnd(ban)}</span></div>
- <button class="main" data-add="${i}" aria-label="Thêm ${ten}">+</button></div></div></div>`).join("");
+ <button class="main" data-add="${start + i}" aria-label="Thêm ${ten}">+</button></div></div></div>`).join("");
+  renderPagination();
 }
+
+function renderPagination(){
+  const total = totalPages();
+  $("pagination").hidden = total <= 1;
+  $("pagePrev").disabled = currentPage <= 1;
+  $("pageNext").disabled = currentPage >= total;
+  $("pageStatus").textContent = `${currentPage}/${total}`;
+  $("pageInput").max = total;
+  $("pageInput").value = "";
+  // Giữ thanh phân trang gọn nếu có rất nhiều trang: 1 … 5 6 7 … 20.
+  let pages;
+  if (total <= 7) pages = Array.from({length:total}, (_,i) => i + 1);
+  else {
+    const keep = new Set([1,total,currentPage - 1,currentPage,currentPage + 1]);
+    if (currentPage <= 3) [2,3,4].forEach(p => keep.add(p));
+    if (currentPage >= total - 2) [total-3,total-2,total-1].forEach(p => keep.add(p));
+    pages = [...keep].filter(p => p >= 1 && p <= total).sort((a,b) => a-b);
+  }
+  const controls = [];
+  pages.forEach((page,i) => {
+    if (i && page - pages[i-1] > 1) controls.push('<span class="page-ellipsis" aria-hidden="true">…</span>');
+    controls.push(`<button type="button" data-page="${page}" aria-label="Trang ${page}"${page === currentPage ? ' aria-current="page"' : ''}>${page}</button>`);
+  });
+  $("pageNumbers").innerHTML = controls.join("");
+}
+
+function goToPage(page){
+  if (!Number.isInteger(page) || page < 1 || page > totalPages() || page === currentPage) return;
+  currentPage = page;
+  draw();
+  $("grid").scrollIntoView({block:"start",behavior:"auto"});
+}
+
+$("pagePrev").onclick = () => goToPage(currentPage - 1);
+$("pageNext").onclick = () => goToPage(currentPage + 1);
+$("pageNumbers").addEventListener("click", e => {
+  if (e.target.dataset.page) goToPage(Number(e.target.dataset.page));
+});
+$("pageJump").onsubmit = e => {
+  e.preventDefault();
+  goToPage(Number($("pageInput").value));
+};
 
 const picked = () => Object.entries(cart).filter(([i,q]) => SP[i] && q > 0);
 const sum = () => picked().reduce((t,[i,q]) => t + SP[i][1]*q, 0);
