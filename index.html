@@ -60,6 +60,8 @@ const ZALO = "0377800922";          // điền số Zalo của shop, ví dụ "0
 const SHIP = 20900;
 const SHEET = "https://docs.google.com/spreadsheets/d/e/2PACX-1vThCl-A8hWr4hwxBStUjsTZbU6zCVFgqPoD-CBj1CU2p8HYoJT2-qZPHHW0lW3KG3YaxKCRti3_TwdO/pub?output=csv";   // link CSV của Google Sheet
 const THU_MUC = "hinh_anh_san_pham/";
+const DRIVE_API = "https://script.google.com/macros/s/AKfycbyhGuFhfunRMjCHSQiQHCRQTbCyxhjgOW4QmZyQWViXSfRo1a58lb9FHx8Q_oiVVhg9/exec";     // dán link Apps Script (kết thúc bằng /exec)
+let anhDrive = {};        // tên file -> ID ảnh trên Drive
 let SP = [];   // đọc từ Google Sheets
 const $ = id => document.getElementById(id);
 const vnd = n => n.toLocaleString("vi-VN") + "đ";
@@ -116,9 +118,15 @@ $("form").onsubmit = async e => {
 };
 const duongDan = a => {
   a = String(a || "").trim();
+  const m = a.includes("drive.google.com") && a.match(/(?:\/d\/|[?&]id=)([\w-]+)/);
+  const id = m ? m[1] : anhDrive[a.toLowerCase()];
+  if (id) return "https://drive.google.com/thumbnail?id=" + id + "&sz=w800";
   return !a || a.startsWith("https://") ? a : THU_MUC + encodeURIComponent(a.split("/").pop());
 };
 async function load(){
+  if (DRIVE_API) {
+    try { anhDrive = await (await fetch(DRIVE_API)).json(); } catch {}
+  }
   try {
     const r = await fetch(SHEET, {cache:"no-store"});
     if (!r.ok) throw 0;
