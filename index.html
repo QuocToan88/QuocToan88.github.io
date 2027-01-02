@@ -6,8 +6,10 @@
 <title>Cửa hàng Serena PCB</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#0d1224;color:#e8ecf7;font-family:system-ui,sans-serif;padding:16px 16px 90px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
-h1{width:100%;max-width:930px;margin:0 auto 16px;font-size:22px}
+body{margin:0;background:#0d1224;color:#e8ecf7;font-family:system-ui,sans-serif;padding:16px 16px 24px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+h1{display:flex;align-items:center;gap:10px;width:100%;max-width:930px;margin:0 auto 12px;font-size:22px;line-height:1.25}
+.brand-logo{display:block;flex-shrink:0;width:44px;height:37px;object-fit:contain;filter:url(#logoBackground)}
+@media(max-width:420px){h1{gap:8px;font-size:20px}.brand-logo{width:38px;height:32px}}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;width:100%;max-width:930px;margin:0 auto;scroll-margin-top:16px}
 #pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;width:100%;max-width:930px;margin:20px auto 0;font-size:14px}
 #pagination[hidden]{display:none}
@@ -29,7 +31,11 @@ s{display:block;font-size:11px;color:#8d95ad}
 .price{color:#fb7185;font-size:16px}
 button{font:inherit;color:#fff;background:#2b3250;border:1px solid #444d6c;border-radius:8px;padding:6px 12px;cursor:pointer}
 .main{background:#2f6fed;border:0}
-#bar{position:fixed;left:16px;right:16px;bottom:16px;max-width:500px;margin:auto;display:block;padding:14px}
+#bar{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex-shrink:0;margin-left:auto;align-self:center;min-width:72px;padding:5px 9px 6px;background:transparent;color:#e8ecf7;border:0;border-radius:8px;font-size:12px;line-height:1.2;white-space:nowrap}
+#bar:hover,#bar:focus-visible{background:#222940}
+.cart-icon{position:relative;display:block;width:32px;height:28px}
+.cart-icon svg{width:28px;height:28px;display:block;overflow:visible}
+#cartCount{position:absolute;right:-6px;top:-4px;display:flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border:1px solid #0d1224;border-radius:99px;background:#dc3b42;color:#fff;font-size:10px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 dialog{background:#151a2d;color:inherit;border:1px solid #39415c;border-radius:16px;width:min(500px,94vw);max-height:92vh;padding:16px}
 dialog::backdrop{background:#000a}
 .line{display:flex;justify-content:space-between;gap:10px;margin:8px 0}
@@ -55,8 +61,9 @@ input,select{width:100%;font:inherit;background:#222940;color:#fff;border:1px so
 @media(hover:hover){.picker-option:hover{background:#2f6fed;color:#fff}}
 .picker-empty{padding:10px;color:#aab3cc;font-size:13px}
 .wide{width:100%;padding:11px;margin-top:8px}
-.tabs{display:flex;gap:8px;overflow-x:auto;width:100%;max-width:930px;margin:0 auto 16px;border-bottom:1px solid #39415c}
-.tabs a{padding:10px 16px;color:#aab3cc;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}
+.tabs{display:flex;align-items:stretch;gap:8px;width:100%;max-width:930px;margin:0 auto 16px;border-bottom:1px solid #39415c}
+.tabs a{display:flex;align-items:center;padding:10px 16px;color:#aab3cc;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}
+@media(max-width:420px){.tabs{gap:4px}.tabs a{padding:9px 8px;font-size:14px}#bar{min-width:61px;padding:5px 6px}}
 .tabs a[aria-current]{color:#fff;border-color:#2f6fed;font-weight:700}
 footer{text-align:center;color:#aab3cc;font-size:13px;margin-top:auto;padding-top:24px;line-height:1.8}
 footer a{color:#9cc4ff;text-decoration:none}
@@ -70,8 +77,30 @@ footer a:hover,footer a:focus-visible{text-decoration:underline}
 </style>
 </head>
 <body>
-<h1>Cửa hàng Serena PCB</h1>
-<nav class="tabs"><a href="index.html" aria-current="page">Sản phẩm</a><a href="flash.html">Nạp firmware</a></nav>
+<!-- Chỉ lọc phần nền trắng của logo lúc hiển thị, giữ ảnh gốc nhúng nguyên vẹn. -->
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+  <defs>
+    <filter id="logoBackground" color-interpolation-filters="sRGB">
+      <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -1.5 -1.5 -1.5 0 4.25" result="logoMask"/>
+      <feComposite in="SourceGraphic" in2="logoMask" operator="in"/>
+    </filter>
+  </defs>
+</svg>
+<h1><img class="brand-logo" src="data:image/webp;base64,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" width="44" height="37" alt=""><span>Cửa hàng Serena PCB</span></h1>
+<nav class="tabs" aria-label="Điều hướng cửa hàng">
+  <a href="index.html" aria-current="page">Sản phẩm</a>
+  <a href="flash.html">Nạp firmware</a>
+  <button type="button" id="bar" aria-label="Giỏ hàng (0 sản phẩm)" aria-haspopup="dialog" aria-controls="cartBox">
+    <span class="cart-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 3h2.4l2.1 11.2a2 2 0 0 0 2 1.6H19a2 2 0 0 0 2-1.7L22 7H5.2"/>
+        <circle cx="9" cy="20" r="1.5"/><circle cx="19" cy="20" r="1.5"/>
+      </svg>
+      <span id="cartCount">0</span>
+    </span>
+    <span>Giỏ hàng</span>
+  </button>
+</nav>
 <div id="grid" aria-label="Danh sách sản phẩm"></div>
 <nav id="pagination" aria-label="Phân trang sản phẩm" hidden>
   <div class="page-links">
@@ -86,7 +115,6 @@ footer a:hover,footer a:focus-visible{text-decoration:underline}
     <button type="submit">Đi</button>
   </form>
 </nav>
-<button id="bar" class="main"></button>
 <dialog id="zoom" aria-label="Ảnh sản phẩm phóng to"><img alt=""><button type="button">Đóng</button></dialog>
 
 <dialog id="cartBox">
@@ -416,7 +444,10 @@ function render(){
   $("total").innerHTML = `<div class="line"><span>Tạm tính (${count} món)</span><span>${vnd(tam)}</span></div>
    <div class="line"><span>Phí vận chuyển</span><span>${vnd(ship)}</span></div>
    <div class="line"><b>Tổng thanh toán</b><b class="price">${vnd(tam+ship)}</b></div>`;
-  $("bar").textContent = `Giỏ hàng (${count}) · ${vnd(tam+ship)}`;
+  $("cartCount").textContent = count > 99 ? "99+" : String(count);
+  const cartLabel = `Giỏ hàng (${count} món) · ${vnd(tam+ship)}`;
+  $("bar").setAttribute("aria-label", cartLabel);
+  $("bar").title = cartLabel;
   try { localStorage.setItem("gio", JSON.stringify(Object.fromEntries(picked().map(([i,q]) => [SP[i][0], q])))); } catch {}
 }
 
