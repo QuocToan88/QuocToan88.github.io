@@ -44,7 +44,6 @@ input,select{width:100%;font:inherit;background:#222940;color:#fff;border:1px so
 .picker-option.is-active{background:#2f6fed;color:#fff}
 @media(hover:hover){.picker-option:hover{background:#2f6fed;color:#fff}}
 .picker-empty{padding:10px;color:#aab3cc;font-size:13px}
-.note{background:#33291f;border:1px solid #80602a;border-radius:9px;padding:10px;font-size:13px}
 .wide{width:100%;padding:11px;margin-top:8px}
 .tabs{display:flex;gap:8px;overflow-x:auto;width:100%;max-width:930px;margin:0 auto 16px;border-bottom:1px solid #39415c}
 .tabs a{padding:10px 16px;color:#aab3cc;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}
@@ -100,9 +99,8 @@ footer a:hover,footer a:focus-visible{text-decoration:underline}
     </div>
     <input name="nha" placeholder="Số nhà, tên đường, thôn / xóm *" required>
     <input name="ghichu" placeholder="Ghi chú đơn hàng (tùy chọn)">
-    <div class="note"><b>Lưu ý xác nhận đơn qua Zalo</b><br>Bấm đặt hàng, nội dung đơn được sao chép sẵn. Hãy <b>Dán (Paste)</b> vào Zalo Shop và bấm gửi.</div>
-    <button class="main wide" value="zalo">Đặt hàng & mở Zalo xác nhận</button>
-    <button class="wide" value="copy">Sao chép nội dung đơn</button>
+    <button type="submit" class="main wide" id="copyOrder" value="copy">Đặt hàng và Sao chép nội dung</button>
+    <button type="button" class="wide" id="openZalo">Mở Zalo và dán nội dung đơn hàng</button>
     <p id="msg" role="status"></p>
     <textarea id="out" hidden rows="8" style="width:100%"></textarea>
   </form>
@@ -385,11 +383,32 @@ $("form").onsubmit = async e => {
   }
   const text = "ĐƠN HÀNG\n" + picked().map(([i,q]) => `- ${SP[i][0]} x${q}: ${vnd(SP[i][1]*q)}`).join("\n")
    + `\nTổng (gồm ship ${vnd(SHIP)}): ${vnd(sum()+SHIP)}\nNgười nhận: ${f.ten} - ${f.sdt}\nĐịa chỉ: ${f.nha}, ${f.xa}, ${f.tinh}\nGhi chú: ${f.ghichu}`;
-  const zalo = e.submitter?.value === "zalo" && ZALO;
-  if (zalo) window.open("https://zalo.me/" + ZALO);
-  try { await navigator.clipboard.writeText(text); $("msg").textContent = "Đã sao chép đơn. Hãy dán vào Zalo để gửi."; }
-  catch { $("msg").textContent = "Hãy tự sao chép nội dung bên dưới."; $("out").hidden = false; $("out").value = text; }
+  const out = $("out"), msg = $("msg");
+  out.hidden = true;
+  out.value = text;
+  // Sao chép trước, không chuyển sang Zalo để tránh mất quyền clipboard.
+  try {
+    await navigator.clipboard.writeText(text);
+    msg.textContent = "Đã sao chép nội dung đơn hàng.";
+  } catch {
+    // Dự phòng cho trình duyệt không hỗ trợ hoặc từ chối Clipboard API.
+    out.hidden = false;
+    out.focus();
+    out.select();
+    let copied = false;
+    try { copied = document.execCommand("copy"); } catch {}
+    if (copied) {
+      out.hidden = true;
+      $("copyOrder").focus();
+      msg.textContent = "Đã sao chép nội dung đơn hàng.";
+    } else {
+      msg.textContent = "Không thể sao chép tự động. Hãy sao chép nội dung bên dưới.";
+    }
+  }
 };
+
+// Bước 2: chỉ mở Zalo, khách tự dán nội dung đã sao chép và gửi.
+$("openZalo").onclick = () => window.open("https://zalo.me/" + ZALO, "_blank", "noopener,noreferrer");
 const duongDan = a => {
   a = String(a || "").trim();
   const m = a.includes("drive.google.com") && a.match(/(?:\/d\/|[?&]id=)([\w-]+)/);
